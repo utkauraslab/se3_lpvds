@@ -156,3 +156,49 @@ def load_UMI():
     t_raw = [dt*i for i in range(traj.shape[0])]
 
     return [np.vstack(p_raw)], [q_raw], [t_raw], dt
+
+
+
+
+
+
+def load_pose_trajectory(path):
+
+    traj = np.load(path)
+
+    q_raw = [R.from_matrix(traj[i, :3, :3]) for i in range(traj.shape[0])]
+
+    p_raw = [traj[i, :3, -1] for i in range(traj.shape[0])]
+
+    """provide dt"""
+    # dt = 0.07
+
+    """or provide T"""
+    T = 3
+    dt = T/traj.shape[0]
+
+    t_raw = [dt*i for i in range(traj.shape[0])]
+
+    return [np.vstack(p_raw)], [q_raw], [t_raw], dt
+
+
+
+
+def load_trajectory(path):
+    """Load SE(3) trajectory from .npy file."""
+    traj = np.load(path)
+    if traj.ndim != 3 or traj.shape[1:] != (4, 4):
+        raise ValueError(f"Expected traj shape [M, 4, 4], got {traj.shape}")
+    if traj.shape[0] < 2:
+        raise ValueError(f"Trajectory too short: {traj.shape[0]} points")
+    
+    q_raw = [R.from_matrix(traj[i, :3, :3]) for i in range(traj.shape[0])]
+    p_raw = traj[:, :3, -1]  # Shape [M, 3]
+    T = 3.0
+    dt = T / traj.shape[0]
+    t_raw = np.arange(0, T, dt)
+    
+    if len(t_raw) != len(p_raw):
+        t_raw = t_raw[:len(p_raw)]  # Ensure alignment
+    
+    return p_raw, q_raw, t_raw, dt

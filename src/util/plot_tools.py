@@ -76,7 +76,7 @@ def plot_result(p_train, p_test, q_test):
     ax = fig.add_subplot(projection='3d')
 
 
-    ax.plot(p_train[:, 0], p_train[:, 1], p_train[:, 2], 'o', color='gray', alpha=0.2, markersize=1.5, label="Demonstration")
+    ax.plot(p_train[:, 0], p_train[:, 1], p_train[:, 2], 'o', color='purple', alpha=0.2, markersize=1.5, label="Demonstration")
     ax.plot(p_test[:, 0], p_test[:, 1], p_test[:, 2],  color='k', label = "Reproduction")
 
     ax.scatter(p_test[0, 0], p_test[0, 1], p_test[0, 2], 'o', facecolors='none', edgecolors='magenta',linewidth=2,  s=100, label="Initial")
@@ -87,7 +87,7 @@ def plot_result(p_train, p_test, q_test):
     x_min, x_max = ax.get_xlim()
     scale = (x_max - x_min)/4
     
-    for i in np.linspace(0, len(q_test), num=30, endpoint=False, dtype=int):
+    for i in np.linspace(0, len(q_test), num=5, endpoint=False, dtype=int):
 
         r = q_test[i]
         loc = p_test[i, :]
@@ -100,7 +100,7 @@ def plot_result(p_train, p_test, q_test):
             ax.plot(line_plot[:, 0], line_plot[:, 1], line_plot[:, 2], c, linewidth=1)
 
 
-    ax.axis('equal')
+    # ax.axis('equal')
     ax.legend(ncol=4, loc="upper center")
 
     ax.set_xlabel(r'$\xi_1$', labelpad=20)

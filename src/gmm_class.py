@@ -105,7 +105,9 @@ class gmm_class:
         self._rearrange_array(assignment_arr)
         self._extract_gaussian()
 
-        dual_gamma = self.logProb(self.p_in, self.q_in) # 2K by M
+        # dual_gamma = self.logProb(self.p_in, self.q_in) # 2K by M
+        dual_gamma = self.logProb(self.q_in) # 2K by M
+
 
         return dual_gamma[:self.K, :] # K by M; always remain the first half
     
@@ -210,35 +212,70 @@ class gmm_class:
         self.Sigma  = Sigma
 
 
+    # In gmm_class.py
 
+    # In gmm_class.py
 
-    def logProb(self, p_in, q_in):
-        """ Compute log probability"""
-        logProb = np.zeros((2 * self.K, p_in.shape[0]))
+    def logProb(self, q_in, p_in=None):
+        if p_in is None:
+            p_in = self.p_in
 
+        # FIX: Ensure p_in is at least a 2D array.
+        # This converts (3,) to (1, 3) but leaves (70, 3) unchanged.
+        p_in = np.atleast_2d(p_in)
+
+        if isinstance(q_in, list):
+            logProb = np.zeros((self.K * 2, len(q_in)))
+        else:
+            logProb = np.zeros((self.K * 2, 1))
+
+        # The rest of the function remains the same...
         for k in range(self.K):
             prior_k, mu_k, _, normal_k = tuple(self.gaussian_list[k].values())
+            q_k = riem_log(mu_k[1], q_in)
+            q_k = np.where(np.isfinite(q_k), q_k, 0.0)
+            pq_k = np.hstack((p_in, q_k)) # This will now work
+            logProb[k, :] = np.log(max(prior_k, 1e-12)) + normal_k.logpdf(pq_k)
 
-            q_k  = riem_log(mu_k[1], q_in)
-            pq_k = np.hstack((p_in, q_k))
-
-            logProb[k, :] = np.log(prior_k) + normal_k.logpdf(pq_k)
-
-        
         for k in range(self.K):
             prior_k, mu_k, _, normal_k = tuple(self.dual_gaussian_list[k].values())
+            q_k = riem_log(mu_k[1], q_in)
+            q_k = np.where(np.isfinite(q_k), q_k, 0.0)
+            pq_k = np.hstack((p_in, q_k)) # This will now work too
+            logProb[self.K + k, :] = np.log(max(prior_k, 1e-12)) + normal_k.logpdf(pq_k)
 
-            q_k  = riem_log(mu_k[1], q_in)
-            pq_k = np.hstack((p_in, q_k))
+        maxLog = np.max(logProb, axis=0, keepdims=True)
+        P = np.exp(logProb - maxLog)
+        return P / np.sum(P, axis=0, keepdims=True)
 
-            logProb[k+self.K, :] = np.log(prior_k) + normal_k.logpdf(pq_k)
+
+    # def logProb(self, p_in, q_in):
+    #     """ Compute log probability"""
+    #     logProb = np.zeros((2 * self.K, p_in.shape[0]))
+
+    #     for k in range(self.K):
+    #         prior_k, mu_k, _, normal_k = tuple(self.gaussian_list[k].values())
+
+    #         q_k  = riem_log(mu_k[1], q_in)
+    #         pq_k = np.hstack((p_in, q_k))
+
+    #         logProb[k, :] = np.log(prior_k) + normal_k.logpdf(pq_k)
+
+        
+    #     for k in range(self.K):
+    #         prior_k, mu_k, _, normal_k = tuple(self.dual_gaussian_list[k].values())
+
+    #         q_k  = riem_log(mu_k[1], q_in)
+    #         pq_k = np.hstack((p_in, q_k))
+
+    #         logProb[k+self.K, :] = np.log(prior_k) + normal_k.logpdf(pq_k)
 
 
-        maxPostLogProb = np.max(logProb, axis=0, keepdims=True)
-        expProb = np.exp(logProb - np.tile(maxPostLogProb, (2 * self.K, 1)))
-        postProb = expProb / np.sum(expProb, axis = 0, keepdims=True)
+    #     maxPostLogProb = np.max(logProb, axis=0, keepdims=True)
+    #     expProb = np.exp(logProb - np.tile(maxPostLogProb, (2 * self.K, 1)))
+    #     postProb = expProb / np.sum(expProb, axis = 0, keepdims=True)
 
-        return postProb
+    #     return postProb
     
 
 

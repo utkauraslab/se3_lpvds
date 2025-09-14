@@ -260,3 +260,82 @@ def rollout_list(p_in, q_in, p_out, q_out):
 
     return p_in_rollout, q_in_rollout, p_out_rollout, q_out_rollout
 
+
+
+
+# # process_tools.py
+# import numpy as np
+# from scipy.signal import savgol_filter
+# from scipy.spatial.transform import Rotation as R
+
+# def _shift_pos(p_list):
+#     """Shift positions so that the attractor is at the mean of trajectory endpoints."""
+#     # Ensure p_list is a list of numpy arrays
+#     p_list = [np.atleast_2d(p) for p in p_list]
+#     L = len(p_list)
+    
+#     # Get endpoints (attractors) of each trajectory
+#     p_att_list = [p[-1, :] for p in p_list]
+#     p_att_mean = np.mean(np.array(p_att_list), axis=0)
+    
+#     # Shift each trajectory
+#     p_shifted = []
+#     for p in p_list:
+#         p_diff = p_att_mean - p[-1, :]
+#         p_shifted.append(p + p_diff.reshape(1, -1))
+    
+#     return p_shifted, p_att_mean
+
+# def _shift_ori(q_list):
+#     """Shift orientations to align with mean attractor."""
+#     L = len(q_list)
+#     q_att_list = [q_list[l][-1] for l in range(L)]
+#     q_att_mean = R.from_quat([q.as_quat() for q in q_att_list]).mean()
+    
+#     q_shifted = []
+#     for l in range(L):
+#         q_diff = q_att_mean * q_att_list[l].inv()
+#         q_shifted.append([q_diff * q for q in q_list[l]])
+    
+#     return q_shifted, q_shifted[-1][-1]
+
+# def _smooth_pos(p_in, k=80):
+#     """Smooth position trajectories."""
+#     p_smooth = []
+#     for p in p_in:
+#         p_smooth.append(savgol_filter(p, window_length=k, polyorder=2, axis=0, mode="nearest"))
+#     return p_smooth
+
+# def pre_process(p_raw, q_raw, t_raw, opt="savgol"):
+#     """Pre-process trajectories."""
+#     p_in, p_att = _shift_pos(p_raw)
+#     q_in, q_att = _shift_ori(q_raw)
+#     p_in = _smooth_pos(p_in)  # Optional: comment out if smoothing causes issues
+#     return p_in, q_in, t_raw  # Return t_raw as is
+
+# def compute_output(p_list, q_list, t_list):
+#     """Compute velocity outputs."""
+#     L = len(q_list)
+#     p_out, q_out = [], []
+    
+#     for l in range(L):
+#         M = len(q_list[l])
+#         p_out_l, q_out_l = [], []
+        
+#         for i in range(M-1):
+#             p_i = p_list[l][i, :]
+#             p_ip1 = p_list[l][i+1, :]
+#             q_i = q_list[l][i]
+#             q_ip1 = q_list[l][i+1]
+#             dt = t_list[l][i+1] - t_list[l][i]
+#             v = (p_ip1 - p_i) / dt
+#             p_out_l.append(v)
+#             q_out_l.append(q_ip1)
+        
+#         p_out_l.append(v)  # Repeat last velocity
+#         q_out_l.append(q_ip1)
+        
+#         p_out.append(np.array(p_out_l))
+#         q_out.append(q_out_l)
+    
+#     return p_out, q_out

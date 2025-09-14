@@ -5,6 +5,32 @@ from .quat_tools import *
 from .plot_tools import *
 
 
+def _solve_with_fallback(prob, verbose=False):
+    """
+    Prefer MOSEK if installed/licensed; otherwise use SCS (supports SDP).
+    Falls back to CVXPY default if neither available.
+    """
+    available = set(cp.installed_solvers())
+    last_err = None
+    for name in ("MOSEK", "SCS"):
+        if name in available:
+            try:
+                prob.solve(solver=getattr(cp, name), verbose=verbose)
+                return
+            except Exception as e:
+                last_err = e
+                # try next solver
+                continue
+    # final attempt with default
+    try:
+        prob.solve(verbose=verbose)
+    except Exception as e:
+        raise RuntimeError(
+            f"CVXPY failed; installed solvers: {sorted(available)}. "
+            f"Last error: {last_err or e}"
+        )
+
+
 def optimize_pos(p_in, p_out, p_att, postProb):
 
     p_diff = p_in - np.tile(p_att.reshape(1, -1), (p_in.shape[0], 1))
@@ -33,7 +59,8 @@ def optimize_pos(p_in, p_out, p_att, postProb):
 
 
     problem = cp.Problem(cp.Minimize(objective), constraints)
-    problem.solve(solver=cp.MOSEK, verbose=False)
+    # problem.solve(solver=cp.MOSEK, verbose=False)
+    _solve_with_fallback(problem, verbose=False)
 
 
     A_res = np.zeros((K, N, N))
@@ -80,8 +107,9 @@ def optimize_ori(q_in, q_out, q_att, postProb):
 
 
     problem = cp.Problem(cp.Minimize(objective), constraints)
-    problem.solve(solver=cp.MOSEK, verbose=False)
-
+    # problem.solve(solver=cp.MOSEK, verbose=False)
+    problem = cp.Problem(cp.Minimize(objective), constraints)
+    _solve_with_fallback(problem, verbose=False)
 
     A_res = np.zeros((K, N, N))
     for k in range(K):

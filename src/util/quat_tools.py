@@ -9,6 +9,12 @@ from scipy.spatial.transform import Rotation as R
 """
 
 
+def _align_to_ref(q: R, ref: R) -> R:
+    # Flip q if it’s in the opposite hemisphere w.r.t. ref
+    return q if np.dot(q.as_quat(), ref.as_quat()) >= 0 \
+             else R.from_quat(-q.as_quat())
+
+
 def quat_mean(q_list):
     """
     Given a list of R objects, compute quaternion average while retaining the proper sign
@@ -92,7 +98,7 @@ def _process_xy(x, y):
         sys.exit()
 
     x = x / np.tile(np.linalg.norm(x, axis=1, keepdims=True), (1,M))
-    y = y / np.tile(np.linalg.norm(x, axis=1, keepdims=True), (1,M))
+    y = y / np.tile(np.linalg.norm(y, axis=1, keepdims=True), (1,M))
     
 
     return x,y

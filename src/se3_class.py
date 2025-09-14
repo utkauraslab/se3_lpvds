@@ -58,6 +58,7 @@ class se3_class:
         # store parameters
         self.p_in  = p_in
         self.q_in  = q_in
+        self.q_demo = q_in
 
         self.p_out = p_out
         self.q_out = q_out
@@ -71,7 +72,7 @@ class se3_class:
         self.N = 7
 
         # simulation parameters
-        self.tol = 10E-3
+        self.tol = 10E-2
         self.max_iter = 5000
 
 
@@ -143,59 +144,129 @@ class se3_class:
         
 
 
+    ### deprecated method of _step (orientation is unstable)
+
+    # def _step(self, p_in, q_in, step_size):
+    #     """ Integrate forward by one time step """
+
+    #     # read parameters
+    #     A_pos = self.A_pos  # (2K, N, N)
+    #     A_ori = self.A_ori  # (2K, N, N)
+
+    #     p_att = self.p_att.reshape(1, -1)
+    #     q_att = self.q_att
+
+    #     K     = self.K
+    #     gmm   = self.gmm
+        
+
+    #     # compute gamma
+    #     gamma = gmm.logProb(p_in, q_in)   # gamma value 
+
+
+    #     # compute output
+    #     v     = np.zeros((3, 1))
+    #     p_diff  = p_in - p_att
+        
+    #     q_out_att = np.zeros((4, 1))
+    #     q_diff  = quat_tools.riem_log(q_att, q_in)
+    #     for k in range(K):
+    #         v         += gamma[k, 0] * A_pos[k] @ p_diff.T
+    #         q_out_att += gamma[k, 0] * A_ori[k] @ q_diff.T
+    #     q_out_body = quat_tools.parallel_transport(q_att, q_in, q_out_att.T)
+    #     q_out_q    = quat_tools.riem_exp(q_in, q_out_body) 
+    #     q_out      = R.from_quat(q_out_q.reshape(4,))
+    #     w          = compute_ang_vel(q_in, q_out, self.dt)  
+
+
+    #     # dual cover
+    #     q_att_dual = R.from_quat(-q_att.as_quat())
+    #     q_out_att_dual = np.zeros((4, 1))
+    #     q_diff_dual  = quat_tools.riem_log(q_att_dual, q_in)
+    #     for k in range(K):
+    #         v              += gamma[self.K+k, 0] * A_pos[self.K+k] @ p_diff.T
+    #         q_out_att_dual += gamma[self.K+k, 0] * A_ori[self.K+k] @ q_diff_dual.T
+    #     q_out_body_dual = quat_tools.parallel_transport(q_att_dual, q_in, q_out_att_dual.T)
+    #     q_out_q_dual    = quat_tools.riem_exp(q_in, q_out_body_dual) 
+    #     q_out_dual      = R.from_quat(q_out_q_dual.reshape(4,))
+    #     w               += compute_ang_vel(q_in, q_out_dual, self.dt)  
+
+
+    #     # propagate forward
+    #     p_next     = p_in + v.T * step_size
+    #     q_next     = R.from_rotvec(w * step_size) * q_in  #compose in world frame
+    #     # q_next     = q_in * R.from_rotvec(w * step_size)   #compose in body frame
+
+
+    #     return p_next, q_next, gamma, v, w
+
+
+
+
+    ### modified method of _step 
     def _step(self, p_in, q_in, step_size):
-        """ Integrate forward by one time step """
+        """Integrate forward by one time step."""
+        def compute_ang_vel_shortest(q_k: R, q_kp1: R, dt: float):
+            """Angular velocity using shortest-arc quaternion delta (world frame)."""
+            if np.dot(q_kp1.as_quat(), q_k.as_quat()) < 0.0:
+                q_kp1 = R.from_quat(-q_kp1.as_quat())
+            dq = q_kp1 * q_k.inv()   # world-frame delta
+            return dq.as_rotvec() / dt
 
-        # read parameters
-        A_pos = self.A_pos  # (2K, N, N)
-        A_ori = self.A_ori  # (2K, N, N)
-
+        A_pos = self.A_pos        # shape: (K, 3, 3) for position
+        A_ori = self.A_ori        # shape: (2K, 4, 4) for orientation (dual cover stacked)
         p_att = self.p_att.reshape(1, -1)
         q_att = self.q_att
-
         K     = self.K
         gmm   = self.gmm
-        
 
-        # compute gamma
-        gamma = gmm.logProb(p_in, q_in)   # gamma value 
+        # --- gating on orientation (align hemisphere first) ---
+        q_in  = quat_tools._align_to_ref(q_in, q_att)
+        gamma = gmm.logProb(q_in, p_in)          
 
+        # --- position update ---
+        v = np.zeros((3, 1))
+        p_diff = (p_in - p_att)            # (1,3)
+        for k in range(K):
+            v += gamma[k, 0] * A_pos[k] @ p_diff.T
 
-        # compute output
-        v     = np.zeros((3, 1))
-        p_diff  = p_in - p_att
-        
+        # --- orientation update: non-dual branch ---
         q_out_att = np.zeros((4, 1))
-        q_diff  = quat_tools.riem_log(q_att, q_in)
+        q_diff    = quat_tools.riem_log(q_att, q_in).T        # (1,4) -> (4,1) for matmul
         for k in range(K):
-            v         += gamma[k, 0] * A_pos[k] @ p_diff.T
-            q_out_att += gamma[k, 0] * A_ori[k] @ q_diff.T
+            q_out_att += gamma[k, 0] * A_ori[k] @ q_diff
         q_out_body = quat_tools.parallel_transport(q_att, q_in, q_out_att.T)
-        q_out_q    = quat_tools.riem_exp(q_in, q_out_body) 
+        q_out_q    = quat_tools.riem_exp(q_in, q_out_body)
         q_out      = R.from_quat(q_out_q.reshape(4,))
-        w          = compute_ang_vel(q_in, q_out, self.dt)  
 
-
-        # dual cover
-        q_att_dual = R.from_quat(-q_att.as_quat())
+        # --- orientation update: dual branch ---
+        q_att_dual     = R.from_quat(-q_att.as_quat())
         q_out_att_dual = np.zeros((4, 1))
-        q_diff_dual  = quat_tools.riem_log(q_att_dual, q_in)
+        q_diff_dual    = quat_tools.riem_log(q_att_dual, q_in).T
         for k in range(K):
-            v              += gamma[self.K+k, 0] * A_pos[self.K+k] @ p_diff.T
-            q_out_att_dual += gamma[self.K+k, 0] * A_ori[self.K+k] @ q_diff_dual.T
+            q_out_att_dual += gamma[K + k, 0] * A_ori[K + k] @ q_diff_dual
         q_out_body_dual = quat_tools.parallel_transport(q_att_dual, q_in, q_out_att_dual.T)
-        q_out_q_dual    = quat_tools.riem_exp(q_in, q_out_body_dual) 
+        q_out_q_dual    = quat_tools.riem_exp(q_in, q_out_body_dual)
         q_out_dual      = R.from_quat(q_out_q_dual.reshape(4,))
-        w               += compute_ang_vel(q_in, q_out_dual, self.dt)  
 
+        # --- pick the shorter update instead of summing ---
+        w_a = compute_ang_vel_shortest(q_in, q_out,       self.dt)
+        w_b = compute_ang_vel_shortest(q_in, q_out_dual,  self.dt)
+        w   = w_a if np.linalg.norm(w_a) <= np.linalg.norm(w_b) else w_b
 
-        # propagate forward
-        p_next     = p_in + v.T * step_size
-        q_next     = R.from_rotvec(w * step_size) * q_in  #compose in world frame
-        # q_next     = q_in * R.from_rotvec(w * step_size)   #compose in body frame
+        # --- propagate ---
+        p_next = p_in + v.T * step_size
+        q_next = R.from_rotvec(w * step_size) * q_in   
 
+        # hemisphere continuity guard (relative to current or attractor; pick one)
+        if np.dot(q_next.as_quat(), q_in.as_quat()) < 0.0:
+            q_next = R.from_quat(-q_next.as_quat())
 
         return p_next, q_next, gamma, v, w
+
+    
+
+
     
 
 
